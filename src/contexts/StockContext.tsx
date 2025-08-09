@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useReducer, useEffect } from 'react';
-import { supabase, type Product as DBProduct, type Category as DBCategory, type Supplier as DBSupplier, type Movement as DBMovement } from '@/lib/supabase';
+import { apiClient, type Product as DBProduct, type Category as DBCategory, type Supplier as DBSupplier, type Movement as DBMovement } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 
 // Updated types to match database structure
@@ -185,68 +185,24 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(stockReducer, initialState);
   const { toast } = useToast();
 
-  // Fetch all data from database
+  // Fetch all data from API
   const fetchAllData = async () => {
     dispatch({ type: 'SET_LOADING', payload: true });
     
     try {
-      // Fetch products with category and supplier names
-      const { data: productsData, error: productsError } = await supabase
-        .from('products')
-        .select(`
-          *,
-          categories!inner (name),
-          suppliers!inner (name)
-        `)
-        .order('name');
-
-      if (productsError) throw productsError;
-
-      const products = productsData?.map(product => ({
-        ...product,
-        category_name: product.categories.name,
-        supplier_name: product.suppliers.name
-      })) || [];
-
-      // Fetch movements with product details
-      const { data: movementsData, error: movementsError } = await supabase
-        .from('movements')
-        .select(`
-          *,
-          products!inner (name, sku)
-        `)
-        .order('created_at', { ascending: false })
-        .limit(100);
-
-      if (movementsError) throw movementsError;
-
-      const movements = movementsData?.map(movement => ({
-        ...movement,
-        product_name: movement.products.name,
-        product_sku: movement.products.sku
-      })) || [];
-
-      // Fetch categories
-      const { data: categoriesData, error: categoriesError } = await supabase
-        .from('categories')
-        .select('*')
-        .order('name');
-
-      if (categoriesError) throw categoriesError;
-
-      // Fetch suppliers
-      const { data: suppliersData, error: suppliersError } = await supabase
-        .from('suppliers')
-        .select('*')
-        .order('name');
-
-      if (suppliersError) throw suppliersError;
+      // Fetch products, movements, categories, and suppliers in parallel
+      const [products, movements, categories, suppliers] = await Promise.all([
+        apiClient.getProducts(),
+        apiClient.getMovements(),
+        apiClient.getCategories(),
+        apiClient.getSuppliers()
+      ]);
 
       // Update state
       dispatch({ type: 'SET_PRODUCTS', payload: products });
       dispatch({ type: 'SET_MOVEMENTS', payload: movements });
-      dispatch({ type: 'SET_CATEGORIES', payload: categoriesData || [] });
-      dispatch({ type: 'SET_SUPPLIERS', payload: suppliersData || [] });
+      dispatch({ type: 'SET_CATEGORIES', payload: categories });
+      dispatch({ type: 'SET_SUPPLIERS', payload: suppliers });
       dispatch({ type: 'CALCULATE_STATS' });
 
     } catch (error) {
@@ -273,141 +229,125 @@ export function StockProvider({ children }: { children: React.ReactNode }) {
 
   const addProduct = async (productData: Omit<Product, 'id' | 'created_at' | 'updated_at'>) => {
     try {
-      const { data, error } = await supabase
-        .from('products')
-        .insert([productData])
-        .select(`
-          *,
-          categories!inner (name),
-          suppliers!inner (name)
-        `)
-        .single();
+      const newProduct = await apiClient.createProduct(productData);
 
-      if (error) throw error;
+      dispatch({ type: 'ADD_PRODUCT', payload: newProduct });
+      dispatch({ type: 'CALCULATE_STATS' });
 
-      const product = {
-        ...data,
-        category_name: data.categories.name,
-        supplier_name: data.suppliers.name
-      };
-
-      dispatch({ type: 'ADD_PRODUCT', payload: product });
+      toast({
+        title: "เพิ่มสินค้าสำเร็จ",
+        description: `เพิ่มสินค้า ${newProduct.name} แล้ว`,
+      });
     } catch (error) {
       console.error('Error adding product:', error);
-      throw error;
+      toast({
+        title: "เกิดข้อผิดพลาด",
+        description: "ไม่สามารถเพิ่มสินค้าได้",
+        variant: "destructive",
+      });
     }
   };
 
   const updateProduct = async (product: Product) => {
     try {
-      const { error } = await supabase
-        .from('products')
-        .update({
-          name: product.name,
-          sku: product.sku,
-          description: product.description,
-          category_id: product.category_id,
-          supplier_id: product.supplier_id,
-          unit_price: product.unit_price,
-          current_stock: product.current_stock,
-          min_stock: product.min_stock,
-          max_stock: product.max_stock,
-          location: product.location,
-          barcode: product.barcode,
-          expiry_date: product.expiry_date
-        })
-        .eq('id', product.id);
+      const updatedProduct = await apiClient.updateProduct(product.id, product);
 
-      if (error) throw error;
+      dispatch({ type: 'UPDATE_PRODUCT', payload: updatedProduct });
+      dispatch({ type: 'CALCULATE_STATS' });
 
-      dispatch({ type: 'UPDATE_PRODUCT', payload: product });
+      toast({
+        title: "แก้ไขสินค้าสำเร็จ",
+        description: `แก้ไขสินค้า ${updatedProduct.name} แล้ว`,
+      });
     } catch (error) {
       console.error('Error updating product:', error);
-      throw error;
+      toast({
+        title: "เกิดข้อผิดพลาด",
+        description: "ไม่สามารถแก้ไขสินค้าได้",
+        variant: "destructive",
+      });
     }
   };
 
   const deleteProduct = async (id: string) => {
     try {
-      const { error } = await supabase
-        .from('products')
-        .delete()
-        .eq('id', id);
-
-      if (error) throw error;
+      await apiClient.deleteProduct(id);
 
       dispatch({ type: 'DELETE_PRODUCT', payload: id });
+      dispatch({ type: 'CALCULATE_STATS' });
+
+      toast({
+        title: "ลบสินค้าสำเร็จ",
+        description: "ลบสินค้าแล้ว",
+      });
     } catch (error) {
       console.error('Error deleting product:', error);
-      throw error;
+      toast({
+        title: "เกิดข้อผิดพลาด",
+        description: "ไม่สามารถลบสินค้าได้",
+        variant: "destructive",
+      });
     }
   };
 
   const addStockMovement = async (movementData: Omit<StockMovement, 'id' | 'created_at'>) => {
     try {
-      const { data, error } = await supabase
-        .from('movements')
-        .insert([{
-          product_id: movementData.product_id,
-          type: movementData.type,
-          quantity: movementData.quantity,
-          reason: movementData.reason,
-          reference: movementData.reference,
-          notes: movementData.notes,
-          created_by: movementData.created_by
-        }])
-        .select(`
-          *,
-          products!inner (name, sku)
-        `)
-        .single();
+      const newMovement = await apiClient.createMovement(movementData);
 
-      if (error) throw error;
+      dispatch({ type: 'ADD_MOVEMENT', payload: newMovement });
+      dispatch({ type: 'CALCULATE_STATS' });
 
-      const movement = {
-        ...data,
-        product_name: data.products.name,
-        product_sku: data.products.sku
-      };
-
-      dispatch({ type: 'ADD_MOVEMENT', payload: movement });
+      toast({
+        title: "บันทึกการเคลื่อนไหวสำเร็จ",
+        description: `บันทึกการ${movementData.type === 'in' ? 'รับเข้า' : 'เบิกออก'}สินค้าแล้ว`,
+      });
     } catch (error) {
       console.error('Error adding movement:', error);
-      throw error;
+      toast({
+        title: "เกิดข้อผิดพลาด",
+        description: "ไม่สามารถบันทึกการเคลื่อนไหวได้",
+        variant: "destructive",
+      });
     }
   };
 
-  const addCategory = async (categoryData: Omit<Category, 'id' | 'created_at'>) => {
+  const addCategory = async (categoryData: Omit<Category, 'id' | 'created_at' | 'updated_at'>) => {
     try {
-      const { data, error } = await supabase
-        .from('categories')
-        .insert([categoryData])
-        .select()
-        .single();
+      const newCategory = await apiClient.createCategory(categoryData);
 
-      if (error) throw error;
+      dispatch({ type: 'ADD_CATEGORY', payload: newCategory });
 
-      dispatch({ type: 'ADD_CATEGORY', payload: data });
+      toast({
+        title: "เพิ่มหมวดหมู่สำเร็จ",
+        description: `เพิ่มหมวดหมู่ ${newCategory.name} แล้ว`,
+      });
     } catch (error) {
       console.error('Error adding category:', error);
-      throw error;
+      toast({
+        title: "เกิดข้อผิดพลาด",
+        description: "ไม่สามารถเพิ่มหมวดหมู่ได้",
+        variant: "destructive",
+      });
     }
   };
 
-  const addSupplier = async (supplierData: Omit<Supplier, 'id' | 'created_at'>) => {
+  const addSupplier = async (supplierData: Omit<Supplier, 'id' | 'created_at' | 'updated_at'>) => {
     try {
-      const { data, error } = await supabase
-        .from('suppliers')
-        .insert([supplierData])
-        .select()
-        .single();
+      const newSupplier = await apiClient.createSupplier(supplierData);
 
-      if (error) throw error;
+      dispatch({ type: 'ADD_SUPPLIER', payload: newSupplier });
 
-      dispatch({ type: 'ADD_SUPPLIER', payload: data });
+      toast({
+        title: "เพิ่มผู้จัดหาสำเร็จ",
+        description: `เพิ่มผู้จัดหา ${newSupplier.name} แล้ว`,
+      });
     } catch (error) {
       console.error('Error adding supplier:', error);
-      throw error;
+      toast({
+        title: "เกิดข้อผิดพลาด",
+        description: "ไม่สามารถเพิ่มผู้จัดหาได้",
+        variant: "destructive",
+      });
     }
   };
 
