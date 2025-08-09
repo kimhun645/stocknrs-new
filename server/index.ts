@@ -7,14 +7,24 @@ import { eq, desc, sql, like } from 'drizzle-orm';
 const app = express();
 const port = parseInt(process.env.PORT || '5000', 10);
 
+// Serve static files in production
+if (process.env.NODE_ENV === 'production') {
+  app.use(express.static('dist'));
+}
+
 app.use(cors({
-  origin: [
-    'http://localhost:8080', 
-    'http://127.0.0.1:8080',
-    'http://localhost:5000', 
-    'http://127.0.0.1:5000',
-    'http://172.31.112.66:8080'
-  ],
+  origin: function(origin, callback) {
+    // Allow requests from Replit domains and local development
+    if (!origin || 
+        origin.includes('.replit.dev') ||
+        origin.includes('localhost') ||
+        origin.includes('127.0.0.1') ||
+        origin.includes('172.31.112.66')) {
+      callback(null, true);
+    } else {
+      callback(null, true); // Allow all origins for development
+    }
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']

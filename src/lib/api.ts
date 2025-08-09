@@ -1,7 +1,7 @@
 // API client for stock management system  
-const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' 
-  ? `http://${window.location.hostname}:5000` 
-  : 'http://localhost:5000';
+const API_BASE = window.location.hostname.includes('.replit.dev') 
+  ? `https://${window.location.hostname.replace('-00-', '-5000-00-')}` // Replit port routing
+  : `http://${window.location.hostname}:5000`; // Local development
 
 export class ApiClient {
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -9,6 +9,8 @@ export class ApiClient {
     
     try {
       console.log('Making request to:', url);
+      console.log('API_BASE is:', API_BASE);
+      console.log('Current hostname:', window.location.hostname);
       const response = await fetch(url, {
         headers: {
           'Content-Type': 'application/json',
