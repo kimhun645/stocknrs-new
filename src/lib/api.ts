@@ -1,7 +1,7 @@
 // API client for stock management system  
 const API_BASE = window.location.hostname.includes('.replit.dev') 
-  ? `https://${window.location.hostname.replace('-00-', '-5000-00-')}` // Replit port routing
-  : `http://${window.location.hostname}:5000`; // Local development
+  ? `https://${window.location.hostname.replace('-00-', '-3001-00-')}` // Replit port routing for API
+  : `http://${window.location.hostname}:3001`; // Local development
 
 export class ApiClient {
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
