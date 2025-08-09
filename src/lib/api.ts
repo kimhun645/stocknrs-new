@@ -1,5 +1,5 @@
 // API client for stock management system
-const API_BASE = window.location.origin; // Since API server is on port 5000
+const API_BASE = 'http://localhost:5000'; // API server runs on port 5000
 
 export class ApiClient {
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
