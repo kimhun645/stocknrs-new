@@ -7,7 +7,18 @@ import { eq, desc, sql, like } from 'drizzle-orm';
 const app = express();
 const port = parseInt(process.env.PORT || '5000', 10);
 
-app.use(cors());
+app.use(cors({
+  origin: [
+    'http://localhost:8080', 
+    'http://127.0.0.1:8080',
+    'http://localhost:5000', 
+    'http://127.0.0.1:5000',
+    'http://172.31.112.66:8080'
+  ],
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
 app.use(express.json());
 
 // Health check
